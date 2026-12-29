@@ -470,6 +470,19 @@ class BreachRepository {
         val combinedText = "$cleanTitle $cleanSummary ${categories.joinToString(" ")}".lowercase(Locale.ROOT)
         val isBreach = source.breachDedicated || BREACH_KEYWORDS.any { combinedText.contains(it) }
 
+        // Filtrer strictement les sources généralistes (ex. Europol, presse généraliste, régulateurs)
+        // pour ne garder QUE les actualités liées aux fuites de données et à la cybersécurité.
+        val isPureCyberSource = source.breachDedicated ||
+            source.category == SourceCategory.THREAT_INTEL ||
+            source.category == SourceCategory.RANSOMWARE ||
+            source.name.contains("CERT", ignoreCase = true) ||
+            source.name.contains("CISA", ignoreCase = true) ||
+            source.name.contains("CIRCL", ignoreCase = true)
+
+        if (!isPureCyberSource && !isCyberOrBreachRelevant(combinedText)) {
+            return null
+        }
+
         val severity = when {
             isRansom -> BreachSeverity.CRITICAL
             isCertFrAlerte -> BreachSeverity.CRITICAL
@@ -559,6 +572,10 @@ class BreachRepository {
         val low = text.lowercase(Locale.ROOT)
         if (low.contains("state-sponsored") || low.contains("state sponsored")) return false
         return PROMO_PARAGRAPH_MARKERS.any { low.contains(it) }
+    }
+
+    private fun isCyberOrBreachRelevant(lowerText: String): Boolean {
+        return STRICT_CYBER_KEYWORDS.any { lowerText.contains(it) }
     }
 
     private fun formatHtmlParagraphs(html: String): String {
@@ -725,6 +742,18 @@ class BreachRepository {
             "base de données", "database", "hack", "pwned", "exposed", "violation",
             "cyberattaque", "cyberattack", "extortion", "dark web", "darkweb",
             "stealer", "credential", "infostealer", "victime", "victim", "sanction", "cnil"
+        )
+
+        private val STRICT_CYBER_KEYWORDS = listOf(
+            "fuite", "fuites", "breach", "leak", "leaked", "ransomware", "rançongiciel",
+            "cyber", "pirat", "hack", "malware", "botnet", "phishing", "hameçonnage",
+            "ddos", "dark web", "darkweb", "exfiltr", "données personnelles", "personal data",
+            "data protection", "protection des données", "violation de données", "rgpd", "gdpr",
+            "infostealer", "stealer", "trojan", "cheval de troie", "zero-day", "0-day",
+            "cve-", "vulnérabilité", "vulnerability", "faille", "intrusion", "compromis",
+            "extortion", "extorsion", "credential", "mot de passe", "password", "spyware",
+            "logiciel espion", "backdoor", "porte dérobée", "arnaque", "scam", "pwned",
+            "base de données", "database", "sécurité informatique", "anssi", "cert-fr"
         )
 
         private val CRITICAL_KEYWORDS = listOf(

@@ -93,6 +93,17 @@ BREACH_KW = [
     "database", "hack", "pwned", "exposed", "violation", "cyberattaque",
     "cyberattack", "extortion", "dark web", "stealer", "credential", "victime", "cnil"
 ]
+STRICT_CYBER_KW = [
+    "fuite", "fuites", "breach", "leak", "leaked", "ransomware", "rançongiciel",
+    "cyber", "pirat", "hack", "malware", "botnet", "phishing", "hameçonnage",
+    "ddos", "dark web", "darkweb", "exfiltr", "données personnelles", "personal data",
+    "data protection", "protection des données", "violation de données", "rgpd", "gdpr",
+    "infostealer", "stealer", "trojan", "cheval de troie", "zero-day", "0-day",
+    "cve-", "vulnérabilité", "vulnerability", "faille", "intrusion", "compromis",
+    "extortion", "extorsion", "credential", "mot de passe", "password", "spyware",
+    "logiciel espion", "backdoor", "porte dérobée", "arnaque", "scam", "pwned",
+    "base de données", "database", "sécurité informatique", "anssi", "cert-fr"
+]
 CRIT_KW = ["million", "milliards", "massive", "critique", "critical", "ransomware", "zero-day", "banque", "santé"]
 
 
@@ -439,7 +450,15 @@ def fetch_source(source):
             if mr:
                 display_title = f"Rançongiciel {mr.group(1).strip()} : nouvelle victime publiée ({mr.group(2).strip()})"
 
-        comb = f"{display_title} {clean_summary}".lower()
+        comb = f"{display_title} {clean_summary} {' '.join(cats)}".lower()
+        is_pure_cyber = (
+            bool(source.get("breachDedicated"))
+            or source["category"] in ("THREAT_INTEL", "RANSOMWARE")
+            or any(tag in source["name"].upper() for tag in ("CERT", "CISA", "CIRCL"))
+        )
+        if not is_pure_cyber and not any(k in comb for k in STRICT_CYBER_KW):
+            continue
+
         is_breach = bool(source.get("breachDedicated")) or any(k in comb for k in BREACH_KW)
         if is_ransom or is_cert_alerte or any(k in comb for k in CRIT_KW):
             sev = "CRITICAL"
