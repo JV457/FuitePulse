@@ -430,6 +430,9 @@ class BreachRepository {
             .trim()
         if (cleanTitle.isBlank()) return null
 
+        // Filtrer les articles publicitaires / contenus sponsorisés des flux médias
+        if (isSponsoredPost(cleanTitle, rawDescription, categories)) return null
+
         val richHtml = if (rawContent.length > rawDescription.length) rawContent else rawDescription
         val imgFromHtml = extractedImage
             ?: extractFirstImgSrc(rawContent)
@@ -535,16 +538,27 @@ class BreachRepository {
         val pMatcher = P_TAG_PATTERN.matcher(scope)
         while (pMatcher.find() && paragraphs.size < 14) {
             val text = stripHtml(pMatcher.group(1).orEmpty())
-            if (text.length >= 45 &&
-                !text.contains("cookie", ignoreCase = true) &&
-                !text.contains("subscribe to", ignoreCase = true) &&
-                !text.contains("all rights reserved", ignoreCase = true) &&
-                !text.contains("tous droits réservés", ignoreCase = true)
-            ) {
+            if (text.length >= 45 && !isPromotionalParagraph(text)) {
                 paragraphs.add(text)
             }
         }
         return paragraphs.distinct().joinToString("\n\n").take(3500).takeIf { it.length >= 120 }
+    }
+
+    private fun isSponsoredPost(title: String, desc: String, categories: List<String>): Boolean {
+        val titleLow = title.lowercase(Locale.ROOT)
+        val catsLow = categories.joinToString(" ").lowercase(Locale.ROOT)
+        val descStart = stripHtml(desc).take(180).lowercase(Locale.ROOT)
+        if (titleLow.contains("state-sponsored") || titleLow.contains("state sponsored")) return false
+        return SPONSORED_POST_MARKERS.any { m ->
+            titleLow.contains(m) || catsLow.contains(m) || descStart.startsWith(m)
+        }
+    }
+
+    private fun isPromotionalParagraph(text: String): Boolean {
+        val low = text.lowercase(Locale.ROOT)
+        if (low.contains("state-sponsored") || low.contains("state sponsored")) return false
+        return PROMO_PARAGRAPH_MARKERS.any { low.contains(it) }
     }
 
     private fun formatHtmlParagraphs(html: String): String {
@@ -716,6 +730,20 @@ class BreachRepository {
         private val CRITICAL_KEYWORDS = listOf(
             "million", "milliards", "massive", "critique", "critical", "ransomware",
             "rançongiciel", "zero-day", "0-day", "fuite massive", "data breach", "banque", "santé", "hôpital"
+        )
+
+        private val SPONSORED_POST_MARKERS = listOf(
+            "sponsored:", "[sponsored]", "sponsored post", "sponsored content", "sponsored by",
+            "sponsorisé", "publi-rédactionnel", "publirédactionnel", "contenu partenaire",
+            "partner content", "webinar:", "webinaire :", "advertisement", "promoted"
+        )
+
+        private val PROMO_PARAGRAPH_MARKERS = listOf(
+            "cookie", "subscribe to", "all rights reserved", "tous droits réservés",
+            "sponsored by", "this article is sponsored", "this post is sponsored",
+            "sponsorisé par", "contenu sponsorisé", "contenu partenaire",
+            "sign up for our newsletter", "abonnez-vous à notre newsletter",
+            "presented by", "register for this webinar", "advertisement"
         )
 
         private val DATE_FORMATS = listOf(

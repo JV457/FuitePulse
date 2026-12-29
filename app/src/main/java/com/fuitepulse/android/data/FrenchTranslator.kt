@@ -74,7 +74,7 @@ class FrenchTranslator(context: Context) {
     }
 
     suspend fun translateText(text: String): String = withContext(Dispatchers.IO) {
-        val clean = text.trim()
+        val clean = preNormalizeCyberTerms(text.trim())
         if (clean.length < 3) return@withContext clean
 
         val key = sha256(clean)
@@ -82,17 +82,33 @@ class FrenchTranslator(context: Context) {
 
         val remote = try {
             httpLimiter.withPermit {
-                translateWithGoogleHttps(clean) ?: translateWithMyMemory(clean)
+                translateWithGoogleHttps(clean)
             }
         } catch (_: Throwable) {
             null
         }
         if (!remote.isNullOrBlank()) {
-            putCache(key, remote)
-            return@withContext remote
+            val polished = postPolishFrench(remote)
+            putCache(key, polished)
+            return@withContext polished
         }
 
-        clean
+        postPolishFrench(clean)
+    }
+
+    private fun preNormalizeCyberTerms(input: String): String {
+        return input
+            .replace(Regex("nation[-\\s]state[-\\s]sponsored", RegexOption.IGNORE_CASE), "backed by a nation-state")
+            .replace(Regex("state[-\\s]sponsored", RegexOption.IGNORE_CASE), "backed by a state")
+            .replace(Regex("government[-\\s]sponsored", RegexOption.IGNORE_CASE), "backed by a government")
+    }
+
+    private fun postPolishFrench(input: String): String {
+        return input
+            .replace(Regex("sponsorisés?\\s+par\\s+(?:un\\s+|l['’])État", RegexOption.IGNORE_CASE), "soutenu par un État")
+            .replace(Regex("sponsorisées?\\s+par\\s+(?:un\\s+|l['’])État", RegexOption.IGNORE_CASE), "soutenue par un État")
+            .replace(Regex("parrainés?\\s+par\\s+(?:un\\s+|l['’])État", RegexOption.IGNORE_CASE), "soutenu par un État")
+            .replace(Regex("sponsorisation\\s+étatique", RegexOption.IGNORE_CASE), "soutien étatique")
     }
 
     private fun translateWithGoogleHttps(text: String): String? {
@@ -116,33 +132,6 @@ class FrenchTranslator(context: Context) {
                     }
                 }
                 sb.toString().trim().takeIf { it.isNotBlank() }
-            }
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    private fun translateWithMyMemory(text: String): String? {
-        return try {
-            val encoded = URLEncoder.encode(text.take(450), "UTF-8")
-            val url = "https://api.mymemory.translated.net/get?q=$encoded&langpair=en|fr"
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", "FuitePulse/1.3 (Android)")
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return null
-                val body = resp.body?.string().orEmpty()
-                val obj = JsonParser.parseString(body).asJsonObject
-                val status = obj.get("responseStatus")?.asInt ?: 0
-                if (status != 200) return null
-                val translated = obj.getAsJsonObject("responseData")
-                    ?.get("translatedText")?.asString?.trim()
-                if (!translated.isNullOrBlank() && !translated.contains("MYMEMORY WARNING", true)) {
-                    translated
-                } else {
-                    null
-                }
             }
         } catch (_: Throwable) {
             null
@@ -193,7 +182,7 @@ class FrenchTranslator(context: Context) {
     }
 
     companion object {
-        private const val KEY_MAP = "fr_translations_v2"
+        private const val KEY_MAP = "fr_translations_v3"
     }
 }
 

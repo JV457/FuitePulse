@@ -118,13 +118,44 @@ def save_tr_cache(cache):
 TR_CACHE = load_tr_cache()
 
 
+SPONSORED_MARKERS = [
+    "sponsored:", "[sponsored]", "sponsored post", "sponsored content", "sponsored by",
+    "sponsorisé", "publi-rédactionnel", "publirédactionnel", "contenu partenaire",
+    "partner content", "webinar:", "advertisement", "promoted"
+]
+
+
+def is_sponsored_item(title, desc, cats):
+    tl = (title or "").lower()
+    cl = " ".join(cats or []).lower()
+    dl = strip_html(desc or "")[:180].lower()
+    if "state-sponsored" in tl or "state sponsored" in tl:
+        return False
+    return any(m in tl or m in cl or dl.startswith(m) for m in SPONSORED_MARKERS)
+
+
+def pre_normalize_terms(text):
+    t = re.sub(r"nation[-\s]state[-\s]sponsored", "backed by a nation-state", text, flags=re.I)
+    t = re.sub(r"state[-\s]sponsored", "backed by a state", t, flags=re.I)
+    t = re.sub(r"government[-\s]sponsored", "backed by a government", t, flags=re.I)
+    return t
+
+
+def post_polish_fr(text):
+    t = re.sub(r"sponsorisés?\s+par\s+(?:un\s+|l['’])État", "soutenu par un État", text, flags=re.I)
+    t = re.sub(r"sponsorisées?\s+par\s+(?:un\s+|l['’])État", "soutenue par un État", t, flags=re.I)
+    t = re.sub(r"parrainés?\s+par\s+(?:un\s+|l['’])État", "soutenu par un État", t, flags=re.I)
+    t = re.sub(r"sponsorisation\s+étatique", "soutien étatique", t, flags=re.I)
+    return t
+
+
 def translate_fr(text):
-    clean = (text or "").strip()
+    clean = pre_normalize_terms((text or "").strip())
     if len(clean) < 4:
         return clean
     key = hashlib.sha256(clean.encode("utf-8")).hexdigest()[:16]
     if key in TR_CACHE:
-        return TR_CACHE[key]
+        return post_polish_fr(TR_CACHE[key])
     try:
         q = urllib.parse.quote(clean[:900])
         url = f"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fr&dt=t&q={q}"
@@ -133,11 +164,12 @@ def translate_fr(text):
             data = json.loads(r.read().decode("utf-8", errors="replace"))
             out = "".join(seg[0] for seg in data[0] if seg and seg[0]).strip()
             if out:
+                out = post_polish_fr(out)
                 TR_CACHE[key] = out
                 return out
     except Exception:
         pass
-    return clean
+    return post_polish_fr(clean)
 
 
 def strip_html(raw):
@@ -371,7 +403,7 @@ def fetch_source(source):
                     img = u
 
         clean_title = re.sub(r"^[🟢🔴🟡🟠🏴‍☠️\s]+", "", strip_html(title).replace("\u00a0", " ")).strip()
-        if not clean_title:
+        if not clean_title or is_sponsored_item(clean_title, desc, cats):
             continue
 
         if not img:
