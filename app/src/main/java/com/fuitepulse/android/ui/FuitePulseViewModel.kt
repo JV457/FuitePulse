@@ -3,7 +3,9 @@ package com.fuitepulse.android.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fuitepulse.android.BuildConfig
 import com.fuitepulse.android.FuitePulseApp
+import com.fuitepulse.android.data.AppUpdater
 import com.fuitepulse.android.data.BreachItem
 import com.fuitepulse.android.data.BreachRepository
 import com.fuitepulse.android.data.BreachSeverity
@@ -13,6 +15,9 @@ import com.fuitepulse.android.data.HistoricalBreaches
 import com.fuitepulse.android.data.PreferencesStore
 import com.fuitepulse.android.data.SourceCategory
 import com.fuitepulse.android.data.SourceStatus
+import com.fuitepulse.android.data.UpdateCheckResult
+import com.fuitepulse.android.data.UpdateInfo
+import com.fuitepulse.android.data.UpdateInstallResult
 import com.fuitepulse.android.worker.BreachCheckWorker
 import com.fuitepulse.android.worker.NotificationHelper
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +73,15 @@ data class FuitePulseUiState(
     val watchlist: List<String> = emptyList(),
     val backgroundMonitoring: Boolean = true,
     val nextRefreshSeconds: Int = 90,
-    val resolvedImages: Map<String, String> = emptyMap()
+    val resolvedImages: Map<String, String> = emptyMap(),
+    // Mise à jour automatique APK (GitHub Releases + vérification signature)
+    val autoUpdateCheck: Boolean = true,
+    val availableUpdate: UpdateInfo? = null,
+    val isCheckingUpdate: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Int = 0,
+    val updateStatusMessage: String? = null,
+    val downloadedApkPath: String? = null
 ) {
     val activeSourcesCount: Int
         get() = BreachSources.all.count { it.id !in disabledSourceIds }
@@ -143,6 +156,7 @@ fun extractYearUtc(millis: Long): Int {
 class FuitePulseViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repo = BreachRepository()
+    private val updater = AppUpdater()
     private val prefs = PreferencesStore(application)
     private val translator: FrenchTranslator =
         (application as? FuitePulseApp)?.translator ?: FrenchTranslator(application)
@@ -156,6 +170,7 @@ class FuitePulseViewModel(application: Application) : AndroidViewModel(applicati
             watchlist = prefs.getWatchlist(),
             backgroundMonitoring = prefs.isBackgroundMonitoringEnabled(),
             onlyDirectBreaches = prefs.isOnlyDirectBreaches(),
+            autoUpdateCheck = prefs.isAutoUpdateCheckEnabled(),
             offlineTranslatorReady = translator.isOfflineModelReady()
         )
     )
@@ -181,6 +196,9 @@ class FuitePulseViewModel(application: Application) : AndroidViewModel(applicati
                 translateBatch(cached.take(16))
             }
             refresh(silent = false)
+        }
+        if (prefs.isAutoUpdateCheckEnabled()) {
+            checkForAppUpdate(manual = false)
         }
         startLiveTicker()
     }
@@ -503,6 +521,124 @@ class FuitePulseViewModel(application: Application) : AndroidViewModel(applicati
         if (enabled) BreachCheckWorker.schedule(getApplication())
         else BreachCheckWorker.cancel(getApplication())
         _uiState.update { it.copy(backgroundMonitoring = enabled) }
+    }
+
+    fun onToggleAutoUpdateCheck(enabled: Boolean) {
+        prefs.setAutoUpdateCheckEnabled(enabled)
+        _uiState.update { it.copy(autoUpdateCheck = enabled) }
+        if (enabled) checkForAppUpdate(manual = false)
+    }
+
+    fun checkForAppUpdate(manual: Boolean = true) {
+        if (_uiState.value.isCheckingUpdate || _uiState.value.isDownloadingUpdate) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCheckingUpdate = true,
+                    updateStatusMessage = if (manual) "Recherche d'une nouvelle version..." else it.updateStatusMessage
+                )
+            }
+            when (val res = updater.checkForUpdate(BuildConfig.VERSION_NAME)) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = res.info,
+                            updateStatusMessage = "Nouvelle version ${res.info.tagName} disponible !"
+                        )
+                    }
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = null,
+                            updateStatusMessage = if (manual) "Vous utilisez déjà la dernière version (v${res.currentVersion})." else null
+                        )
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            updateStatusMessage = if (manual) res.message else null
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val info = _uiState.value.availableUpdate ?: return
+        if (_uiState.value.isDownloadingUpdate) return
+
+        // Si l'APK a déjà été téléchargé et vérifié (ex. après avoir autorisé "Sources inconnues"), relancer l'installateur direct
+        val existingPath = _uiState.value.downloadedApkPath
+        if (!existingPath.isNullOrBlank()) {
+            val file = java.io.File(existingPath)
+            if (file.exists()) {
+                handleInstallLaunch(file)
+                return
+            }
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    updateDownloadProgress = 0,
+                    updateStatusMessage = "Téléchargement de ${info.tagName}..."
+                )
+            }
+            val result = updater.downloadAndVerifyApk(getApplication(), info) { pct ->
+                _uiState.update {
+                    it.copy(
+                        updateDownloadProgress = pct,
+                        updateStatusMessage = if (pct < 100) "Téléchargement... $pct %" else "Vérification de la signature cryptographique..."
+                    )
+                }
+            }
+
+            result.onSuccess { apkFile ->
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateDownloadProgress = 100,
+                        downloadedApkPath = apkFile.absolutePath
+                    )
+                }
+                handleInstallLaunch(apkFile)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateDownloadProgress = 0,
+                        updateStatusMessage = "Échec : ${err.message ?: "erreur inconnue"}"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun handleInstallLaunch(apkFile: java.io.File) {
+        when (val res = updater.launchApkInstaller(getApplication(), apkFile)) {
+            UpdateInstallResult.InstallerLaunched -> {
+                _uiState.update {
+                    it.copy(updateStatusMessage = "Signature vérifiée ✓ — Confirmez la mise à jour dans Android.")
+                }
+            }
+            UpdateInstallResult.NeedsInstallPermission -> {
+                _uiState.update {
+                    it.copy(updateStatusMessage = "Activez « Autoriser cette source » dans les paramètres, puis appuyez à nouveau sur Installer.")
+                }
+            }
+            is UpdateInstallResult.Error -> {
+                _uiState.update {
+                    it.copy(updateStatusMessage = res.message)
+                }
+            }
+        }
     }
 
     fun findWatchlistMatch(item: BreachItem, watchlist: List<String> = _uiState.value.watchlist): String? {

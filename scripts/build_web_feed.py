@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Générateur de flux temps réel pour la version site web FuitePulse (GitHub Pages).
-Interroge uniquement les 21 sources vérifiées de app/src/main/assets/sources_catalog.json,
+Interroge uniquement les 41 sources vérifiées de app/src/main/assets/sources_catalog.json,
 traduit automatiquement en français, extrait les images et fusionne avec l'encyclopédie
 historique 1971 -> 2026 (y compris l'intégralité des 1 067+ fuites Have I Been Pwned).
 """

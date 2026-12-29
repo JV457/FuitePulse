@@ -87,6 +87,14 @@ class PreferencesStore(context: Context) {
         prefs.edit().putBoolean(KEY_ONLY_BREACHES, only).apply()
     }
 
+    fun isAutoUpdateCheckEnabled(): Boolean {
+        return prefs.getBoolean(KEY_AUTO_UPDATE, true)
+    }
+
+    fun setAutoUpdateCheckEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_UPDATE, enabled).apply()
+    }
+
     fun getSeenIds(): Set<String> {
         return prefs.getStringSet(KEY_SEEN_IDS, emptySet())?.toSet() ?: emptySet()
     }
@@ -193,6 +201,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_WATCHLIST = "watchlist_keywords"
         private const val KEY_BG_ENABLED = "bg_monitoring_enabled"
         private const val KEY_ONLY_BREACHES = "only_direct_breaches"
+        private const val KEY_AUTO_UPDATE = "auto_update_check_enabled"
         private const val KEY_SEEN_IDS = "seen_breach_ids"
         private const val KEY_CACHE_ITEMS_OLD = "cached_breaches_json"
         private const val KEY_CACHE_ITEMS_V3 = "cached_breaches_v3_json"

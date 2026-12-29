@@ -1,5 +1,5 @@
 const REPO_SLUG = "JV457/FuitePulse";
-const FALLBACK_APK_URL = `https://github.com/${REPO_SLUG}/releases/latest/download/FuitePulse-v1.4.0-signed.apk`;
+const FALLBACK_APK_URL = `https://github.com/${REPO_SLUG}/releases/latest/download/FuitePulse-v1.5.0-signed.apk`;
 
 const STATE = {
   data: null,

@@ -134,7 +134,7 @@ object NotificationHelper {
         val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_breach)
             .setContentTitle("FuitePulse actif en temps réel")
-            .setContentText("Vos 21 sources fiables sont surveillées. Vous serez alerté dès qu'une nouvelle fuite est détectée.")
+            .setContentText("Vos 41 sources fiables sont surveillées. Vous serez alerté dès qu'une nouvelle fuite est détectée.")
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)

@@ -40,12 +40,14 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -72,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fuitepulse.android.BuildConfig
 import com.fuitepulse.android.data.BreachItem
 import com.fuitepulse.android.data.BreachSources
 import com.fuitepulse.android.data.SourceCategory
@@ -144,6 +147,9 @@ fun FuitePulseScreen(
                     else -> AlertsAndSecurityTab(
                         state = state,
                         onToggleBackground = viewModel::onToggleBackgroundMonitoring,
+                        onToggleAutoUpdate = viewModel::onToggleAutoUpdateCheck,
+                        onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) },
+                        onInstallUpdate = viewModel::downloadAndInstallUpdate,
                         onAddKeyword = viewModel::onAddWatchlistKeyword,
                         onRemoveKeyword = viewModel::onRemoveWatchlistKeyword,
                         onRequestPermission = onRequestNotificationPermission
@@ -289,6 +295,84 @@ private fun LiveFeedTab(
                 placeholder = "Rechercher une entreprise, banque, date...",
                 onQueryChange = viewModel::onSearchChange
             )
+        }
+
+        // Bandeau pilule automatique lorsqu'une nouvelle version APK est publiée sur GitHub
+        if (state.availableUpdate != null) {
+            item {
+                val upd = state.availableUpdate
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(34.dp),
+                    color = PillColors.EmeraldDim,
+                    border = BorderStroke(1.5.dp, PillColors.Emerald.copy(alpha = 0.7f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(PillColors.Emerald),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = Color(0xFF04141F),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Mise à jour ${upd.tagName} disponible",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PillColors.TextPrimary
+                                )
+                                Text(
+                                    text = state.updateStatusMessage ?: upd.releaseNotes,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = PillColors.Emerald,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (state.isDownloadingUpdate) {
+                            LinearProgressIndicator(
+                                progress = { state.updateDownloadProgress / 100f },
+                                color = PillColors.Emerald,
+                                trackColor = PillColors.SurfaceCard,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(CircleShape)
+                            )
+                        }
+
+                        Button(
+                            onClick = viewModel::downloadAndInstallUpdate,
+                            enabled = !state.isDownloadingUpdate,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = PillColors.Emerald),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            val btnText = when {
+                                state.isDownloadingUpdate -> "Téléchargement ${state.updateDownloadProgress}%..."
+                                state.downloadedApkPath != null -> "Installer ${upd.tagName} maintenant"
+                                else -> "Mettre à jour vers ${upd.tagName}"
+                            }
+                            Text(btnText, color = Color(0xFF04141F), fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
         }
 
         item {
@@ -900,6 +984,9 @@ private fun SourcesTab(
 private fun AlertsAndSecurityTab(
     state: FuitePulseUiState,
     onToggleBackground: (Boolean) -> Unit,
+    onToggleAutoUpdate: (Boolean) -> Unit,
+    onCheckUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
     onAddKeyword: (String) -> Unit,
     onRemoveKeyword: (String) -> Unit,
     onRequestPermission: () -> Unit
@@ -914,6 +1001,129 @@ private fun AlertsAndSecurityTab(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Carte Mise à jour automatique de l'APK (GitHub Releases + vérification signature SHA-256)
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(36.dp),
+                color = PillColors.SurfaceCard,
+                border = BorderStroke(1.dp, PillColors.Cyan.copy(alpha = 0.45f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(PillColors.CyanDim),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = PillColors.Cyan,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Mises à jour automatiques APK",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PillColors.TextPrimary
+                                )
+                                Text(
+                                    text = "Version installée : v${BuildConfig.VERSION_NAME} • Vérif. signature avant installation",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = PillColors.TextSecondary
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = state.autoUpdateCheck,
+                            onCheckedChange = onToggleAutoUpdate,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = PillColors.Cyan
+                            )
+                        )
+                    }
+
+                    state.updateStatusMessage?.let { msg ->
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = PillColors.SurfaceElevated
+                        ) {
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (state.availableUpdate != null) PillColors.Emerald else PillColors.TextPrimary,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+
+                    if (state.isDownloadingUpdate) {
+                        LinearProgressIndicator(
+                            progress = { state.updateDownloadProgress / 100f },
+                            color = PillColors.Emerald,
+                            trackColor = PillColors.SurfaceElevated,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(CircleShape)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onCheckUpdate,
+                            enabled = !state.isCheckingUpdate && !state.isDownloadingUpdate,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, PillColors.Cyan),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = if (state.isCheckingUpdate) "Vérification..." else "Vérifier",
+                                color = PillColors.Cyan,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        if (state.availableUpdate != null) {
+                            Button(
+                                onClick = onInstallUpdate,
+                                enabled = !state.isDownloadingUpdate,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = PillColors.Emerald),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (state.isDownloadingUpdate) "${state.updateDownloadProgress}%" else "Installer ${state.availableUpdate.tagName}",
+                                    color = Color(0xFF04141F),
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
