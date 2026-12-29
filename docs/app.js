@@ -1,3 +1,6 @@
+const REPO_SLUG = "JV457/FuitePulse";
+const FALLBACK_APK_URL = `https://github.com/${REPO_SLUG}/releases/latest/download/FuitePulse-v1.4.0-signed.apk`;
+
 const STATE = {
   data: null,
   tab: "live",
@@ -7,9 +10,11 @@ const STATE = {
   historyQuery: "",
   era: "ALL",
   oldestFirst: false,
-  historyLimit: 60,
+  historyLimit: 50,
   openItem: null,
   showOriginal: false,
+  latestRelease: null,
+  allReleases: [],
 };
 
 const CATEGORIES = [
@@ -66,6 +71,11 @@ function fmtFullDate(ms) {
   return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(ms));
 }
 
+function fmtSizeMo(bytes) {
+  if (!bytes) return "";
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} Mo`;
+}
+
 function fmtCount(n) {
   if (!n) return "";
   if (n >= 1e9) return `${(n / 1e9).toFixed(1).replace(".", ",")} Md comptes`;
@@ -76,6 +86,86 @@ function fmtCount(n) {
 
 function getYear(ms) {
   return ms ? new Date(ms).getUTCFullYear() : 2026;
+}
+
+/**
+ * Cherche automatiquement la toute dernière release sur GitHub et branche tous les boutons
+ * sur le téléchargement direct du fichier APK signé.
+ */
+async function loadLatestGitHubRelease() {
+  try {
+    const resp = await fetch(`https://api.github.com/repos/${REPO_SLUG}/releases?per_page=15`, {
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const releases = await resp.json();
+    STATE.allReleases = Array.isArray(releases) ? releases : [];
+
+    // Prendre la dernière release stable contenant un .apk
+    const latest = STATE.allReleases.find(r => !r.draft && !r.prerelease && (r.assets || []).some(a => a.name.endsWith(".apk")))
+      || STATE.allReleases[0];
+
+    if (latest) {
+      const apkAsset = (latest.assets || []).find(a => a.name.endsWith(".apk"));
+      const apkUrl = apkAsset ? apkAsset.browser_download_url : FALLBACK_APK_URL;
+      const sizeTxt = apkAsset ? fmtSizeMo(apkAsset.size) : "";
+      const tag = latest.tag_name || "v1.4.0";
+
+      STATE.latestRelease = { tag, apkUrl, sizeTxt, htmlUrl: latest.html_url, assetName: apkAsset ? apkAsset.name : "FuitePulse.apk" };
+
+      const headerBtn = document.getElementById("headerDownloadBtn");
+      const headerLbl = document.getElementById("headerDownloadLabel");
+      headerBtn.href = apkUrl;
+      headerBtn.setAttribute("download", STATE.latestRelease.assetName);
+      headerLbl.textContent = `⬇ ${tag}`;
+
+      const mainBtn = document.getElementById("mainDownloadApkBtn");
+      const mainLbl = document.getElementById("mainDownloadApkLabel");
+      mainBtn.href = apkUrl;
+      mainBtn.setAttribute("download", STATE.latestRelease.assetName);
+      mainLbl.textContent = sizeTxt
+        ? `⬇ Télécharger FuitePulse ${tag} (${sizeTxt})`
+        : `⬇ Télécharger FuitePulse ${tag}`;
+
+      const aabBtn = document.getElementById("mainDownloadAabBtn");
+      aabBtn.href = latest.html_url;
+
+      document.getElementById("latestVersionHeading").textContent = `FuitePulse Android ${tag} (Dernière version)`;
+      document.getElementById("latestVersionDesc").textContent =
+        latest.body || "Dernière version signée prête à être téléchargée directement sur votre téléphone Android.";
+    }
+
+    renderReleasesList();
+  } catch (_err) {
+    // Secours propre si l'API GitHub est limitée
+    document.getElementById("latestVersionHeading").textContent = "FuitePulse Android (Dernière version)";
+    document.getElementById("latestVersionDesc").textContent =
+      "Téléchargement direct de la dernière version signée (APK v2/v3, 1,6 Mo, 21 sources vérifiées).";
+    document.getElementById("allReleasesList").innerHTML = `
+      <a class="pill-btn pill-btn-outline-cyan full-w" href="https://github.com/${REPO_SLUG}/releases" target="_blank" rel="noopener">
+        📦 Consulter toutes les versions sur GitHub
+      </a>
+    `;
+  }
+}
+
+function renderReleasesList() {
+  const box = document.getElementById("allReleasesList");
+  if (!STATE.allReleases.length) return;
+  box.innerHTML = STATE.allReleases.map((rel, idx) => {
+    const apk = (rel.assets || []).find(a => a.name.endsWith(".apk"));
+    const dateTxt = rel.published_at ? fmtShortDate(Date.parse(rel.published_at)) : "";
+    const sizeTxt = apk ? fmtSizeMo(apk.size) : "";
+    return `
+      <div class="release-row">
+        <div class="release-info">
+          <div class="release-title">${esc(rel.tag_name)} ${idx === 0 ? '<span class="pill-tag tag-emerald">Dernière</span>' : ""}</div>
+          <div class="release-meta">${esc(rel.name || rel.tag_name)}${dateTxt ? ` • ${esc(dateTxt)}` : ""}${sizeTxt ? ` • ${esc(sizeTxt)}` : ""}</div>
+        </div>
+        ${apk ? `<a class="pill-btn ${idx === 0 ? "pill-btn-cyan" : "pill-btn-ghost"} pill-btn-sm" href="${esc(apk.browser_download_url)}" download="${esc(apk.name)}">⬇ Télécharger APK</a>` : ""}
+      </div>
+    `;
+  }).join("");
 }
 
 function renderVisual(item, extraCls = "") {
@@ -118,8 +208,8 @@ function renderBreachCard(item) {
           <span class="date-pill">📅 ${esc(fmtShortDate(item.breachDateMillis || item.publishedAtMillis))}</span>
           <div class="pill-row-wrap">
             ${item.isTranslated ? `<span class="pill-tag tag-cyan">FR</span>` : ""}
-            ${item.isVerified ? `<span class="pill-tag tag-emerald">✓ Vérifiée</span>` : ""}
-            <span class="read-pill">Lire l'article →</span>
+            ${item.isVerified ? `<span class="pill-tag tag-emerald">✓</span>` : ""}
+            <span class="read-pill">Lire →</span>
           </div>
         </div>
       </div>
@@ -149,7 +239,7 @@ function renderLive() {
   const grid = document.getElementById("liveGrid");
   grid.innerHTML = list.length
     ? list.map(renderBreachCard).join("")
-    : `<div class="hero-pill-card"><h2>Aucune actualité trouvée</h2><p>Essayez d'effacer la recherche ou d'explorer l'onglet Histoire (1971–2026).</p></div>`;
+    : `<div class="hero-pill-card"><h2>Aucune actualité trouvée</h2><p>Effacez la recherche ou explorez l'onglet Histoire (1971–2026).</p></div>`;
 }
 
 function renderHistory() {
@@ -176,7 +266,7 @@ function renderHistory() {
   );
 
   document.getElementById("historySummary").textContent =
-    `${list.length} pages d'actualité datées (${eraObj.label}) • Des débuts de l'informatique à aujourd'hui.`;
+    `${list.length} pages datées (${eraObj.label}) • De 1971 à aujourd'hui.`;
 
   const shown = list.slice(0, STATE.historyLimit);
   let html = "";
@@ -203,7 +293,7 @@ function renderHistory() {
   document.getElementById("historyFeed").innerHTML = html || `<div class="hero-pill-card"><h2>Aucune archive trouvée</h2></div>`;
   const moreBtn = document.getElementById("loadMoreHistoryBtn");
   moreBtn.style.display = list.length > STATE.historyLimit ? "inline-flex" : "none";
-  moreBtn.textContent = `Afficher plus d'archives (${shown.length} / ${list.length})`;
+  moreBtn.textContent = `Afficher plus (${shown.length} / ${list.length})`;
 }
 
 function renderSources() {
@@ -214,7 +304,7 @@ function renderSources() {
     const st = statuses[src.id];
     const tierCls = src.tier === "A" ? "tag-emerald" : (src.tier === "B" ? "tag-cyan" : "tag-amber");
     const statusPill = src.webOnly
-      ? `<span class="pill-tag tag-soft">Portail web (sans RSS)</span>`
+      ? `<span class="pill-tag tag-soft">Portail web</span>`
       : (st && st.ok ? `<span class="pill-tag tag-emerald">✓ ${st.itemCount} infos</span>` : `<span class="pill-tag tag-coral">Hors ligne</span>`);
     return `
       <div class="source-card">
@@ -287,11 +377,11 @@ function renderArticlePage() {
   document.getElementById("articleContent").innerHTML = `
     ${renderVisual(it, "article-hero")}
     <div class="pill-row-wrap">
-      <span class="pill-tag tag-cyan">📅 Date : ${esc(breachDate)}</span>
+      <span class="pill-tag tag-cyan">📅 ${esc(breachDate)}</span>
       ${distinctDates ? `<span class="pill-tag tag-soft">Révélée le ${esc(pubDate)}</span>` : ""}
       ${it.affectedCount ? `<span class="pill-tag tag-coral">👥 ${esc(fmtCount(it.affectedCount))}</span>` : ""}
-      <span class="pill-tag ${it.sourceTier === "A" ? "tag-emerald" : (it.sourceTier === "B" ? "tag-cyan" : "tag-amber")}">★ Fiabilité Niveau ${esc(it.sourceTier || "B")}</span>
-      ${it.isTranslated && it.originalTitle ? `<button class="pill-tag tag-violet" id="toggleOrigBtn" style="cursor:pointer;">🌐 ${STATE.showOriginal ? "Afficher en français" : "Traduit FR • Voir original"}</button>` : ""}
+      <span class="pill-tag ${it.sourceTier === "A" ? "tag-emerald" : (it.sourceTier === "B" ? "tag-cyan" : "tag-amber")}">★ Niveau ${esc(it.sourceTier || "B")}</span>
+      ${it.isTranslated && it.originalTitle ? `<button class="pill-tag tag-violet" id="toggleOrigBtn" style="cursor:pointer;">🌐 ${STATE.showOriginal ? "Afficher en FR" : "Traduit FR • Original"}</button>` : ""}
     </div>
     <h1 class="article-h1">${esc(title)}</h1>
     <div class="article-card">
@@ -300,16 +390,16 @@ function renderArticlePage() {
     </div>
     ${(it.dataClasses && it.dataClasses.length) ? `
       <div class="article-card" style="border-color:rgba(255,77,109,0.38);">
-        <h3>🔒 Données potentiellement exposées</h3>
+        <h3>🔒 Données exposées</h3>
         <div class="pill-row-wrap">${it.dataClasses.map(dc => `<span class="pill-tag tag-coral">${esc(dc)}</span>`).join("")}</div>
       </div>
     ` : ""}
     <div class="article-card">
-      <h3>ℹ️ Fiche d'identité de l'incident</h3>
+      <h3>ℹ️ Fiche de l'incident</h3>
       <div class="info-pill-row"><span>Date de l'incident</span><span>${esc(breachDate)}</span></div>
       ${distinctDates ? `<div class="info-pill-row"><span>Date de révélation</span><span>${esc(pubDate)}</span></div>` : ""}
       <div class="info-pill-row"><span>Source citée</span><span>${esc(it.sourceName)}</span></div>
-      <div class="info-pill-row"><span>Fiabilité évaluée</span><span>Niveau ${esc(it.sourceTier || "B")}</span></div>
+      <div class="info-pill-row"><span>Fiabilité</span><span>Niveau ${esc(it.sourceTier || "B")}</span></div>
       <div class="info-pill-row"><span>Catégorie</span><span>${esc(CAT_LABEL[it.category] || it.category)}</span></div>
       ${it.countryOrTag ? `<div class="info-pill-row"><span>Zone / Domaine</span><span>${esc(it.countryOrTag)}</span></div>` : ""}
       ${it.affectedCount ? `<div class="info-pill-row"><span>Volume estimé</span><span>${esc(fmtCount(it.affectedCount))}</span></div>` : ""}
@@ -336,16 +426,15 @@ async function loadFeed() {
     const resp = await fetch(`data/feed.json?t=${Date.now()}`);
     STATE.data = await resp.json();
     const okCount = Object.values(STATE.data.statuses || {}).filter(s => s.ok).length;
-    const updated = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(STATE.data.generatedAtMillis));
     document.getElementById("headerSubtitle").textContent =
-      `${okCount}/${STATE.data.sources.length} sources actives • ${STATE.data.archiveItems.length} fuites (1971–2026) • MAJ ${updated}`;
+      `${okCount}/${STATE.data.sources.length} sources • ${STATE.data.archiveItems.length} fuites (1971–2026)`;
     statusEl.textContent = "EN DIRECT";
     renderLive();
     renderHistory();
     renderSources();
-  } catch (e) {
+  } catch (_e) {
     statusEl.textContent = "HORS LIGNE";
-    document.getElementById("headerSubtitle").textContent = "Impossible de charger le flux (vérifiez votre connexion).";
+    document.getElementById("headerSubtitle").textContent = "Connexion requise pour actualiser.";
   }
 }
 
@@ -372,21 +461,21 @@ document.getElementById("eraChips").addEventListener("click", e => {
   const b = e.target.closest("button[data-era]");
   if (!b) return;
   STATE.era = b.dataset.era;
-  STATE.historyLimit = 60;
+  STATE.historyLimit = 50;
   renderHistory();
 });
 
 document.getElementById("liveSearch").addEventListener("input", e => { STATE.liveQuery = e.target.value; renderLive(); });
-document.getElementById("historySearch").addEventListener("input", e => { STATE.historyQuery = e.target.value; STATE.historyLimit = 60; renderHistory(); });
+document.getElementById("historySearch").addEventListener("input", e => { STATE.historyQuery = e.target.value; STATE.historyLimit = 50; renderHistory(); });
 document.getElementById("toggleOrderBtn").addEventListener("click", () => {
   STATE.oldestFirst = !STATE.oldestFirst;
   document.getElementById("toggleOrderBtn").textContent = STATE.oldestFirst
-    ? "⇅ Ordre : Depuis le début (1971 → 2026)"
-    : "⇅ Ordre : Plus récentes d'abord (2026 → 1971)";
+    ? "⇅ Depuis le début (1971 → 2026)"
+    : "⇅ Plus récentes d'abord (2026 → 1971)";
   renderHistory();
 });
-document.getElementById("loadMoreHistoryBtn").addEventListener("click", () => { STATE.historyLimit += 60; renderHistory(); });
-document.getElementById("refreshBtn").addEventListener("click", loadFeed);
+document.getElementById("loadMoreHistoryBtn").addEventListener("click", () => { STATE.historyLimit += 50; renderHistory(); });
+document.getElementById("refreshBtn").addEventListener("click", () => { loadFeed(); loadLatestGitHubRelease(); });
 document.getElementById("brandHome").addEventListener("click", () => { closeArticlePage(); window.scrollTo({ top: 0, behavior: "smooth" }); });
 
 document.getElementById("mainView").addEventListener("click", e => {
@@ -401,10 +490,11 @@ document.getElementById("articleShareBtn").addEventListener("click", async () =>
   if (navigator.share) {
     try { await navigator.share({ title: STATE.openItem.title, text }); } catch {}
   } else {
-    try { await navigator.clipboard.writeText(text); alert("Résumé copié dans le presse-papiers !"); } catch {}
+    try { await navigator.clipboard.writeText(text); alert("Résumé copié !"); } catch {}
   }
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeArticlePage(); });
 
 loadFeed();
+loadLatestGitHubRelease();
 setInterval(loadFeed, 5 * 60 * 1000);

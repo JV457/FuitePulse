@@ -2,7 +2,11 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070a12" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>FuitePulse — Fuites de données en temps réel & Archives 1971–2026</title>
   <meta name="description" content="Suivez les fuites de données en temps réel en français et explorez toute l'histoire des violations de données de 1971 à 2026, sur le web et sur Android." />
   <link rel="stylesheet" href="styles.css" />
@@ -11,33 +15,32 @@
   <div class="bg-glow bg-glow-1"></div>
   <div class="bg-glow bg-glow-2"></div>
 
-  <!-- En-tête pilule flottant -->
+  <!-- En-tête pilule flottant adapté mobile & bureau -->
   <header class="header-wrap">
     <div class="pill-header">
       <div class="brand-group" id="brandHome" role="button" tabindex="0">
         <div class="brand-badge" aria-hidden="true">
-          <svg viewBox="0 0 48 48" width="24" height="24" fill="none">
+          <svg viewBox="0 0 48 48" width="22" height="22" fill="none">
             <rect x="6" y="10" width="36" height="28" rx="14" stroke="#ffffff" stroke-width="3.2"/>
             <path d="M11 24H18L21.5 16L26 32L29.5 21L32 24H37" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </div>
-        <div>
+        <div class="brand-text">
           <div class="brand-row">
             <span class="brand-name">FuitePulse</span>
             <span class="live-dot"></span>
             <span class="live-label" id="liveStatusLabel">EN DIRECT</span>
           </div>
-          <div class="brand-sub" id="headerSubtitle">Chargement des 21 sources vérifiées & archives 1971–2026...</div>
+          <div class="brand-sub" id="headerSubtitle">Chargement des 21 sources...</div>
         </div>
       </div>
 
       <div class="header-actions">
-        <button class="pill-btn pill-btn-ghost" id="refreshBtn" title="Actualiser">
-          <span class="btn-icon">↻</span>
-          <span class="hide-sm">Actualiser</span>
+        <button class="pill-btn pill-btn-icon" id="refreshBtn" title="Actualiser" aria-label="Actualiser">
+          <span>↻</span>
         </button>
-        <a class="pill-btn pill-btn-cyan" href="https://github.com/JV457/FuitePulse/releases/latest" target="_blank" rel="noopener">
-          <span>⬇ APK Android</span>
+        <a class="pill-btn pill-btn-cyan" id="headerDownloadBtn" href="https://github.com/JV457/FuitePulse/releases/latest/download/FuitePulse-v1.4.0-signed.apk" download>
+          <span id="headerDownloadLabel">⬇ APK</span>
         </a>
       </div>
     </div>
@@ -49,8 +52,8 @@
     <section id="tab-live" class="tab-panel active">
       <div class="controls-stack">
         <div class="pill-search">
-          <span class="search-ico">🔍</span>
-          <input type="search" id="liveSearch" placeholder="Rechercher une entreprise, banque, opérateur, date..." autocomplete="off" />
+          <span class="search-ico" aria-hidden="true">🔍</span>
+          <input type="search" id="liveSearch" placeholder="Rechercher une entreprise, banque, date..." autocomplete="off" />
         </div>
         <div class="pill-chips" id="liveChips"></div>
       </div>
@@ -62,26 +65,26 @@
       <div class="hero-pill-card amber-border">
         <div class="hero-pill-top">
           <div class="circle-ico amber-bg">📜</div>
-          <div>
-            <h2>Histoire des fuites de données (1971 – 2026)</h2>
-            <p id="historySummary">Des débuts d'ARPANET jusqu'aux fuites de cette année — plus de 1 100 pages d'actualité datées.</p>
+          <div class="min-w-0">
+            <h2>Histoire des fuites (1971 – 2026)</h2>
+            <p id="historySummary">Des débuts d'ARPANET jusqu'à cette année — plus de 1 300 pages d'actualité datées.</p>
           </div>
         </div>
-        <button class="pill-btn pill-btn-outline-cyan" id="toggleOrderBtn">
-          ⇅ Ordre : Plus récentes d'abord (2026 → 1971)
+        <button class="pill-btn pill-btn-outline-cyan full-w-mobile" id="toggleOrderBtn">
+          ⇅ Plus récentes d'abord (2026 → 1971)
         </button>
       </div>
 
       <div class="controls-stack">
         <div class="pill-search">
-          <span class="search-ico">🔍</span>
-          <input type="search" id="historySearch" placeholder="Chercher une année (1984, 2013, 2024...), Yahoo, Free..." autocomplete="off" />
+          <span class="search-ico" aria-hidden="true">🔍</span>
+          <input type="search" id="historySearch" placeholder="Année (1984, 2013, 2024...), Yahoo, Free..." autocomplete="off" />
         </div>
         <div class="pill-chips" id="eraChips"></div>
       </div>
       <div id="historyFeed" class="history-stream"></div>
       <div class="load-more-wrap">
-        <button class="pill-btn pill-btn-cyan" id="loadMoreHistoryBtn" style="display:none;">Afficher plus d'archives</button>
+        <button class="pill-btn pill-btn-cyan full-w-mobile" id="loadMoreHistoryBtn" style="display:none;">Afficher plus d'archives</button>
       </div>
     </section>
 
@@ -90,38 +93,57 @@
       <div class="hero-pill-card cyan-border">
         <div class="hero-pill-top">
           <div class="circle-ico cyan-bg">📡</div>
-          <div>
-            <h2>Sources vérifiées & auditées</h2>
-            <p>Uniquement les sources sélectionnées et contrôlées en direct (niveaux de fiabilité A, B et C) + Archives 1971–2026.</p>
+          <div class="min-w-0">
+            <h2>21 sources vérifiées + 4 portails</h2>
+            <p>Uniquement vos sources auditées en direct (fiabilité A, B ou C) et les archives 1971–2026.</p>
           </div>
         </div>
       </div>
       <div id="sourcesList" class="sources-grid"></div>
     </section>
 
-    <!-- Onglet 3 : Application Android & Play Protect -->
+    <!-- Onglet 3 : Application Android & Téléchargement auto dernière version -->
     <section id="tab-app" class="tab-panel">
       <div class="hero-pill-card emerald-border">
         <div class="hero-pill-top">
           <div class="circle-ico emerald-bg">🛡️</div>
-          <div>
-            <h2>Application Android FuitePulse (Signée v2/v3)</h2>
-            <p>Interface pilule native, 100 % en français, pages d'actualité intégrées sans renvoi externe, notifications temps réel et empreinte cryptographique vérifiable.</p>
+          <div class="min-w-0">
+            <h2 id="latestVersionHeading">FuitePulse Android (dernière version)</h2>
+            <p id="latestVersionDesc">Recherche automatique de la dernière version signée sur GitHub...</p>
           </div>
         </div>
-        <div class="pill-row-wrap">
+
+        <div class="pill-row-wrap" id="latestBadges">
           <span class="pill-tag tag-emerald">✓ Signature RSA 2048 bits (v2/v3)</span>
-          <span class="pill-tag tag-cyan">✓ HTTPS strict uniquement</span>
-          <span class="pill-tag tag-soft">✓ 1,6 Mo ultra-léger</span>
+          <span class="pill-tag tag-cyan">✓ HTTPS strict</span>
           <span class="pill-tag tag-soft">✓ Permissions minimales</span>
         </div>
+
+        <div class="download-cta-stack">
+          <a class="pill-btn pill-btn-cyan pill-btn-lg full-w" id="mainDownloadApkBtn" href="https://github.com/JV457/FuitePulse/releases/latest/download/FuitePulse-v1.4.0-signed.apk" download>
+            <span id="mainDownloadApkLabel">⬇ Télécharger la dernière version APK</span>
+          </a>
+          <a class="pill-btn pill-btn-ghost full-w" id="mainDownloadAabBtn" href="https://github.com/JV457/FuitePulse/releases/latest" target="_blank" rel="noopener">
+            <span>📦 Voir les notes de version sur GitHub</span>
+          </a>
+        </div>
+
         <div class="cert-box">
-          <div class="cert-label">Empreinte SHA-256 du certificat officiel :</div>
+          <div class="cert-label">Empreinte SHA-256 du certificat officiel (Play Protect) :</div>
           <code>b8b69765b8568ce9c9519e509d501e42cf9cbd02d4ef9402a9e70142827781a5</code>
         </div>
-        <div class="pill-row-wrap">
-          <a class="pill-btn pill-btn-cyan" href="https://github.com/JV457/FuitePulse/releases/latest" target="_blank" rel="noopener">⬇ Télécharger la dernière version (v1.4.0)</a>
-          <a class="pill-btn pill-btn-ghost" href="https://github.com/JV457/FuitePulse/releases" target="_blank" rel="noopener">📦 Voir toutes les versions (v1.0.0 → v1.4.0)</a>
+      </div>
+
+      <div class="hero-pill-card">
+        <div class="hero-pill-top">
+          <div class="circle-ico cyan-bg">🗂️</div>
+          <div class="min-w-0">
+            <h2>Toutes les versions publiées</h2>
+            <p>Téléchargement direct de l'APK signé pour chaque version depuis GitHub Releases.</p>
+          </div>
+        </div>
+        <div id="allReleasesList" class="releases-list">
+          <p class="muted-small">Chargement des versions GitHub...</p>
         </div>
       </div>
     </section>
@@ -131,20 +153,28 @@
   <section id="articlePage" class="article-page hidden" aria-hidden="true">
     <div class="article-shell">
       <div class="article-topbar">
-        <button class="pill-btn pill-btn-ghost" id="articleBackBtn">← Retour</button>
-        <span class="article-kicker">📰 PAGE D'ACTUALITÉ • 100 % FR</span>
-        <button class="pill-btn pill-btn-ghost" id="articleShareBtn">Partager</button>
+        <button class="pill-btn pill-btn-ghost pill-btn-sm" id="articleBackBtn">← Retour</button>
+        <span class="article-kicker">📰 ACTUALITÉ FR</span>
+        <button class="pill-btn pill-btn-ghost pill-btn-sm" id="articleShareBtn">Partager</button>
       </div>
       <div id="articleContent" class="article-body"></div>
     </div>
   </section>
 
-  <!-- Dock de navigation pilule flottant en bas -->
+  <!-- Dock de navigation pilule flottant adapté téléphone -->
   <nav class="floating-dock" id="bottomDock" aria-label="Navigation principale">
-    <button class="dock-item active" data-tab="live" data-accent="cyan"><span>📡</span> Direct</button>
-    <button class="dock-item" data-tab="history" data-accent="amber"><span>📜</span> Histoire</button>
-    <button class="dock-item" data-tab="sources" data-accent="emerald"><span>✓</span> Sources</button>
-    <button class="dock-item" data-tab="app" data-accent="coral"><span>📱</span> Appli</button>
+    <button class="dock-item active" data-tab="live" data-accent="cyan">
+      <span class="dock-ico">📡</span><span class="dock-lbl">Direct</span>
+    </button>
+    <button class="dock-item" data-tab="history" data-accent="amber">
+      <span class="dock-ico">📜</span><span class="dock-lbl">Histoire</span>
+    </button>
+    <button class="dock-item" data-tab="sources" data-accent="emerald">
+      <span class="dock-ico">✓</span><span class="dock-lbl">Sources</span>
+    </button>
+    <button class="dock-item" data-tab="app" data-accent="coral">
+      <span class="dock-ico">⬇</span><span class="dock-lbl">Appli</span>
+    </button>
   </nav>
 
   <script src="app.js"></script>
