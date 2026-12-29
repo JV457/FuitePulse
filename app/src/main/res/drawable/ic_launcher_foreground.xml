@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer pill capsule -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M34,30 L74,30 A24,24 0 0 1 74,78 L34,78 A24,24 0 0 1 34,30 Z" />
+    <!-- Inner dark pill cutout -->
+    <path
+        android:fillColor="#0B1120"
+        android:pathData="M36,35 L72,35 A19,19 0 0 1 72,73 L36,73 A19,19 0 0 1 36,35 Z" />
+    <!-- Pulse / radar shield wave -->
+    <path
+        android:strokeColor="#FF4D6D"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M28,54 L41,54 L47,42 L55,66 L62,48 L67,54 L80,54" />
+    <!-- Live emerald dot -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M73,41 A4.5,4.5 0 1 0 73,50 A4.5,4.5 0 1 0 73,41 Z" />
+</vector>

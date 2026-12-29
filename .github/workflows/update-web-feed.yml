@@ -1,0 +1,34 @@
+name: Actualiser le flux FuitePulse Web (temps réel)
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-feed:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Mettre à jour docs/data/feed.json depuis les 21 sources vérifiées
+        run: python3 scripts/build_web_feed.py
+
+      - name: Publier la mise à jour sur GitHub Pages
+        run: |
+          git config user.name "FuitePulse Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/data/feed.json scripts/fr_cache.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(web): actualisation automatique du flux FuitePulse"
+            git push
+          fi
